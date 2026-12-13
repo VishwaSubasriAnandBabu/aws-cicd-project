@@ -33,3 +33,27 @@ jobs:
           context: .
           push: true
           tags: 603897800419.dkr.ecr.ap-southeast-2.amazonaws.com/aws-cicd-project:latest
+
+      - name: Deploy to EC2 using SSM
+        run: |
+          COMMANDS=$(jq -n '[
+            "set -e",
+            "aws ecr get-login-password --region ap-southeast-2 | docker login --username AWS --password-stdin 603897800419.dkr.ecr.ap-southeast-2.amazonaws.com",
+            "docker pull 603897800419.dkr.ecr.ap-southeast-2.amazonaws.com/aws-cicd-project:latest",
+            "docker stop aws-cicd-container || true",
+            "docker rm aws-cicd-container || true",
+            "docker run -d --name aws-cicd-container -p 80:80 603897800419.dkr.ecr.ap-southeast-2.amazonaws.com/aws-cicd-project:latest"
+          ]')
+
+          COMMAND_ID=$(aws ssm send-command \
+            --instance-ids i-0d6ebf5fc8fdc32ed \
+            --document-name AWS-RunShellScript \
+            --parameters "{\"commands\":$COMMANDS}" \
+            --region ap-southeast-2 \
+            --query "Command.CommandId" \
+            --output text)
+
+          aws ssm wait command-executed \
+            --command-id "$COMMAND_ID" \
+            --instance-id i-0d6ebf5fc8fdc32ed \
+            --region ap-southeast-2
